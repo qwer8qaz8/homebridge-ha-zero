@@ -37,14 +37,25 @@ export class HomeAssistantAutoBridgePlatform implements DynamicPlatformPlugin {
     if (typeof config.haToken === 'string' && config.haToken.trim()) {
       patch.haToken = config.haToken.trim();
     }
+    if (typeof config.smartFilter === 'boolean') {
+      patch.smartFilter = config.smartFilter;
+    }
+    if (typeof config.syncRooms === 'boolean') {
+      patch.syncRooms = config.syncRooms;
+    }
+    if (Array.isArray(config.enabledDomains)) {
+      patch.enabledDomains = config.enabledDomains;
+    }
+    if (Array.isArray(config.excludeEntities)) {
+      patch.excludeEntities = config.excludeEntities;
+    }
     if (Object.keys(patch).length > 0) {
       cfgManager.update(patch);
     }
 
     const ha = new HomeAssistantClient();
     const bridge = new HomeKitAutoBridge(cfgManager, ha);
-    const uiPort = Number(process.env.UI_PORT || 8581);
-    const hbUiInternalPort = Number(process.env.HOMEBRIDGE_CONFIG_UI_PORT || 8580);
+    const uiPort = Number(config.mcpPort || process.env.MCP_PORT || 8582);
 
     this.api.on('didFinishLaunching', async () => {
       if (!cfgManager.get().haUrl) {
@@ -58,13 +69,13 @@ export class HomeAssistantAutoBridgePlatform implements DynamicPlatformPlugin {
 
       await bridge.start();
 
-      const app = createWebServer(cfgManager, ha, bridge, {
-        proxyTargetPort: hbUiInternalPort,
-      });
+      const app = createWebServer(cfgManager, ha, bridge);
       const server = app.listen(uiPort, '0.0.0.0', () => {
-        this.log.info(`Homebridge UI + Home Assistant tab & /mcp listening on :${uiPort}`);
+        this.log.info(`Home Assistant Dashboard & /mcp listening on :${uiPort}`);
       });
-      attachUpgradeProxy(server, '127.0.0.1', hbUiInternalPort);
+      server.on('error', (err: any) => {
+        this.log.warn(`Dashboard/MCP server on :${uiPort} could not bind (${err?.message || err}); bridge will continue running.`);
+      });
     });
 
     this.api.on('shutdown', () => {
